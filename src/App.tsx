@@ -63,6 +63,7 @@ const PdfHologramMeetingModal = lazy(() =>
     default: m.PdfHologramMeetingModal,
   })),
 );
+import { selectOnlineColleagueCount } from './colleaguePresenceSelector';
 import {
   detectDeviceProfile,
   subscribeReducedMotion,
@@ -474,6 +475,11 @@ export function App() {
         Date.now(),
       ),
     [employees, presenceEntries, currentUser],
+  );
+
+  const onlineCount = useMemo(
+    () => selectOnlineColleagueCount(mappedPeople),
+    [mappedPeople],
   );
 
   const mergedProjects = useMemo<SedmsProject[]>(() => {
@@ -1121,8 +1127,11 @@ export function App() {
   }, [projectSession.selectedPersonSub, peopleBySub]);
 
   const hubChips = useMemo(
-    () => mergeHubModuleChips(hubRegistry, hubSummary),
-    [hubRegistry, hubSummary],
+    () =>
+      mergeHubModuleChips(hubRegistry, hubSummary, {
+        appOnlineColleagueCount: onlineCount,
+      }),
+    [hubRegistry, hubSummary, onlineCount],
   );
   const hubBuildingPlacements = useMemo(
     () => assignHubBuildingSlots(hubChips),
@@ -2172,11 +2181,6 @@ export function App() {
       return next;
     });
   }, []);
-
-  const onlineCount = useMemo(
-    () => mappedPeople.filter((p) => p.online).length,
-    [mappedPeople],
-  );
 
   const nearbyBoardableShip = useMemo(() => {
     if (boardingState.phase !== 'harbor' || !boardingState.nearbyShipId) return null;

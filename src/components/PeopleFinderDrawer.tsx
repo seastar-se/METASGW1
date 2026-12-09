@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CalendarOff, Clock, MapPin, MessageSquare, Search, Users, Wifi, WifiOff, X } from 'lucide-react';
+import { selectColleaguePresenceCounts } from '../colleaguePresenceSelector';
 import { buildTalkDmUrl, isSafeNavigationUrl, SGW_PORTAL_LINKS } from '../deepLink';
 import type { HarborPerson } from '../mapping';
 import type { RuntimeEnv } from '../runtimeEnv';
@@ -82,9 +83,12 @@ export const PeopleFinderDrawer: React.FC<PeopleFinderDrawerProps> = ({
 
   if (!open) return null;
 
-  const onlineCount = people.filter((p) => p.presenceStatus === 'online').length;
-  const awayCount = people.filter((p) => p.presenceStatus === 'away').length;
-  const leaveCount = people.filter((p) => p.presenceStatus === 'leave').length;
+  const {
+    online: onlineCount,
+    away: awayCount,
+    leave: leaveCount,
+    total: totalCount,
+  } = selectColleaguePresenceCounts(people);
 
   return (
     <aside
@@ -100,7 +104,7 @@ export const PeopleFinderDrawer: React.FC<PeopleFinderDrawerProps> = ({
           <Users className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
           <h2 className="text-sm font-bold text-white whitespace-nowrap">사람 찾기</h2>
           <span className="shrink-0 whitespace-nowrap rounded bg-emerald-950/90 border border-emerald-400/50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-100">
-            온라인 {onlineCount}/{people.length}
+            온라인 {onlineCount}/{totalCount}
           </span>
         </div>
         <button

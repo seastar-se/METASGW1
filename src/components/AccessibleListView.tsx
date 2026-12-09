@@ -35,6 +35,7 @@ import {
   SGW_PORTAL_LINKS,
   tryBuildHref,
 } from '../deepLink';
+import { selectColleaguePresenceCounts } from '../colleaguePresenceSelector';
 import { getErrorDescriptor, type AppErrorCode } from '../errorCatalog';
 import type { HarborPerson, HarborShip } from '../mapping';
 import type { RuntimeEnv } from '../runtimeEnv';
@@ -164,17 +165,10 @@ export const AccessibleListView: React.FC<AccessibleListViewProps> = ({
       );
   }, [people, query, onlineOnly]);
 
-  const presenceSummary = useMemo(() => {
-    let online = 0;
-    let away = 0;
-    let leave = 0;
-    for (const p of people) {
-      if (p.presenceStatus === 'online') online += 1;
-      else if (p.presenceStatus === 'away') away += 1;
-      else if (p.presenceStatus === 'leave') leave += 1;
-    }
-    return { online, away, leave };
-  }, [people]);
+  const presenceSummary = useMemo(
+    () => selectColleaguePresenceCounts(people),
+    [people],
+  );
 
   const safeHref = (url: string) => (isSafeNavigationUrl(url) ? url : '/');
 
@@ -298,7 +292,7 @@ export const AccessibleListView: React.FC<AccessibleListViewProps> = ({
               빠른 레이더 — 1탭 바로가기
             </h1>
             <span className="text-xs text-slate-300">
-              프로젝트 {ships.length} · 접속 동료 {people.filter((p) => p.online).length}/{people.length}
+              프로젝트 {ships.length} · 접속 동료 {presenceSummary.online}/{presenceSummary.total}
             </span>
           </div>
 
@@ -762,7 +756,7 @@ export const AccessibleListView: React.FC<AccessibleListViewProps> = ({
                 </h2>
                 <p className="text-xs text-slate-300">
                   온라인 {presenceSummary.online} · 자리비움 {presenceSummary.away} · 연차{' '}
-                  {presenceSummary.leave} (전체 {people.length}명)
+                  {presenceSummary.leave} (전체 {presenceSummary.total}명)
                 </p>
               </div>
             </div>

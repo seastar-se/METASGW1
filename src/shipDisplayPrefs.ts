@@ -19,6 +19,7 @@ import type { RuntimeEnv } from './runtimeEnv';
 export const SHIP_DISPLAY_PREFS_STORAGE_KEY = 'metasgw.shipDisplayPrefs.v1';
 export const SHIP_ASSETS_STORAGE_KEY = 'metasgw.shipAssets.v1';
 export const ADDED_PROJECTS_STORAGE_KEY = 'metasgw.addedProjects.v1';
+export const SPATIAL_LAYOUTS_STORAGE_KEY = 'metasgw.spatialLayouts.v1';
 export const MAX_SHIP_NAME_LENGTH = 30;
 export const ROTATION_STEP_DEG = 15;
 
@@ -667,3 +668,153 @@ export function saveAddedProjectShips(
     return false;
   }
 }
+
+export interface LocalSpatialLayoutItem {
+  instanceId: string;
+  assetId: string;
+  spaceId: string;
+  x: number;
+  y: number;
+  z: number;
+  yawDeg: number;
+  customLabel?: string;
+  linkedItem?: {
+    moduleId: string;
+    category: string;
+    code: string;
+    title: string;
+    deepLinkUrl: string | null;
+  } | null;
+}
+
+export interface LocalSpatialLayoutSnapshot {
+  updatedAt: string;
+  bayWidthM?: number;
+  bayDepthM?: number;
+  bayHeightM?: number;
+  items: LocalSpatialLayoutItem[];
+}
+
+const SAFE_LAYOUT_SLOT_RE = /^[A-Za-z0-9._:-]{1,96}$/;
+
+function isSafeLayoutSlotKey(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  if (FORBIDDEN_PREF_KEYS.has(raw)) return false;
+  return SAFE_LAYOUT_SLOT_RE.test(raw);
+}
+
+function readLocalSpatialLayoutMap(
+  storageOverride?: StorageLike | null,
+  scope?: ShipStorageScope,
+): Record<string, LocalSpatialLayoutSnapshot> {
+  const key = resolveScopedStorageKey(SPATIAL_LAYOUTS_STORAGE_KEY, scope);
+  if (!key) return {};
+  const store = getSafeStorage(storageOverride);
+  if (!store) return {};
+  try {
+    const raw = store.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, LocalSpatialLayoutSnapshot> = {};
+    for (const [slotKey, val] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!isSafeLayoutSlotKey(slotKey) || !val || typeof val !== 'object' || Array.isArray(val)) continue;
+      const rec = val as Record<string, unknown>;
+      if (!Array.isArray(rec.items)) continue;
+      const items: LocalSpatialLayoutItem[] = [];
+      const seen = new Set<string>();
+      for (const entry of rec.items.slice(0, 500)) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const item = entry as Record<string, unknown>;
+        const instanceId = typeof item.instanceId === 'string' ? item.instanceId.trim() : '';
+        const assetId = typeof item.assetId === 'string' ? item.assetId.trim() : '';
+        const spaceId = typeof item.spaceId === 'string' ? item.spaceId.trim() : '';
+        if (!isSafeLayoutSlotKey(instanceId) || !assetId || !isSafeLayoutSlotKey(spaceId) || seen.has(instanceId)) {
+          continue;
+        }
+        if (
+          typeof item.x !== 'number' || !Number.isFinite(item.x) ||
+          typeof item.y !== 'number' || !Number.isFinite(item.y) ||
+          typeof item.z !== 'number' || !Number.isFinite(item.z)
+        ) {
+          continue;
+        }
+        seen.add(instanceId);
+        const yawDeg = typeof item.yawDeg === 'number' && Number.isFinite(item.yawDeg) ? normalizeDegrees(item.yawDeg) : 0;
+        const customLabel =
+          typeof item.customLabel === 'string'
+            ? item.customLabel.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 48)
+            : undefined;
+        let linkedItem: LocalSpatialLayoutItem['linkedItem'] = null;
+        if (item.linkedItem && typeof item.linkedItem === 'object' && !Array.isArray(item.linkedItem)) {
+          const li = item.linkedItem as Record<string, unknown>;
+          if (typeof li.code === 'string' && li.code.trim() && typeof li.title === 'string') {
+            linkedItem = {
+              moduleId: typeof li.moduleId === 'string' ? li.moduleId.trim().slice(0, 24) : 'sedms',
+              category: typeof li.category === 'string' ? li.category.trim().slice(0, 24) : 'drawing',
+              code: li.code.trim().slice(0, 40),
+              title: li.title.trim().slice(0, 100),
+              deepLinkUrl:
+                typeof li.deepLinkUrl === 'string' && (li.deepLinkUrl.startsWith('/') || li.deepLinkUrl.startsWith('https://'))
+                  ? li.deepLinkUrl.trim().slice(0, 300)
+                  : null,
+            };
+          }
+        }
+        items.push({
+          instanceId,
+          assetId: assetId.slice(0, 80),
+          spaceId,
+          x: item.x,
+          y: item.y,
+          z: item.z,
+          yawDeg,
+          ...(customLabel ? { customLabel } : {}),
+          ...(linkedItem ? { linkedItem } : {}),
+        });
+      }
+      out[slotKey] = {
+        updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt.slice(0, 40) : '',
+        ...(typeof rec.bayWidthM === 'number' && Number.isFinite(rec.bayWidthM) ? { bayWidthM: rec.bayWidthM } : {}),
+        ...(typeof rec.bayDepthM === 'number' && Number.isFinite(rec.bayDepthM) ? { bayDepthM: rec.bayDepthM } : {}),
+        ...(typeof rec.bayHeightM === 'number' && Number.isFinite(rec.bayHeightM) ? { bayHeightM: rec.bayHeightM } : {}),
+        items,
+      };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function loadLocalSpatialLayout(
+  slotKey: string,
+  storageOverride?: StorageLike | null,
+  scope?: ShipStorageScope,
+): LocalSpatialLayoutSnapshot | null {
+  if (!isSafeLayoutSlotKey(slotKey)) return null;
+  const map = readLocalSpatialLayoutMap(storageOverride, scope);
+  return Object.prototype.hasOwnProperty.call(map, slotKey) ? map[slotKey] : null;
+}
+
+export function saveLocalSpatialLayout(
+  slotKey: string,
+  snapshot: LocalSpatialLayoutSnapshot,
+  storageOverride?: StorageLike | null,
+  scope?: ShipStorageScope,
+): boolean {
+  if (!isSafeLayoutSlotKey(slotKey)) return false;
+  const key = resolveScopedStorageKey(SPATIAL_LAYOUTS_STORAGE_KEY, scope);
+  if (!key) return false;
+  const store = getSafeStorage(storageOverride);
+  if (!store) return false;
+  try {
+    const map = readLocalSpatialLayoutMap(storageOverride, scope);
+    map[slotKey] = snapshot;
+    store.setItem(key, JSON.stringify(map));
+    return true;
+  } catch {
+    return false;
+  }
+}
+

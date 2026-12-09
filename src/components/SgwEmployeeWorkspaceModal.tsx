@@ -21,6 +21,7 @@ import {
   openSedmsWorkspaceTab,
   SGW_PORTAL_LINKS,
 } from '../deepLink';
+import { selectColleaguePresenceCounts } from '../colleaguePresenceSelector';
 import type { HarborPerson, HarborShip } from '../mapping';
 import type { HubModuleChipItem } from '../meta/hubChipModel';
 import type { RuntimeEnv } from '../runtimeEnv';
@@ -87,8 +88,7 @@ export const SgwEmployeeWorkspaceModal: React.FC<SgwEmployeeWorkspaceModalProps>
   if (!open) return null;
 
   const isPreview = runtimeEnv === 'preview';
-  const onlineCount = people.filter((p) => p.presenceStatus === 'online').length;
-  const awayCount = people.filter((p) => p.presenceStatus === 'away').length;
+  const { online: onlineCount, away: awayCount } = selectColleaguePresenceCounts(people);
 
   const coreApps: CoreAppCard[] = [
     {

@@ -200,6 +200,49 @@ export interface MetaProjectOverviewResponse {
 export const PROJECT_OVERVIEW_PLANNED_MESSAGE = 'SEDMS 프로젝트 요약 준비 중';
 export const PROJECT_TEAM_EMPTY_MESSAGE = '구성원 정보 준비 중';
 
+/** GET / PUT /api/meta/layouts?project=<id>&space=<spaceId> */
+export interface MetaSpatialLayoutLinkedItemDto {
+  moduleId: string;
+  category: string;
+  code: string;
+  title: string;
+  deepLinkUrl: string | null;
+}
+
+export interface MetaSpatialLayoutItemDto {
+  instanceId: string;
+  assetId: string;
+  spaceId: string;
+  x: number;
+  y: number;
+  z: number;
+  yawDeg: number;
+  customLabel?: string;
+  linkedItem?: MetaSpatialLayoutLinkedItemDto | null;
+}
+
+export interface MetaSpatialLayoutDocument {
+  version: number;
+  projectId: string;
+  spaceId: string;
+  bayWidthM?: number;
+  bayDepthM?: number;
+  bayHeightM?: number;
+  updatedAt: string | null;
+  items: MetaSpatialLayoutItemDto[];
+  /** True when the SGW server does not yet expose `/api/meta/layouts` (404/501) and UI keeps honest local fallback. */
+  apiPending?: boolean;
+}
+
+export interface MetaSpatialLayoutSaveResult {
+  saved: boolean;
+  projectId: string;
+  spaceId: string;
+  updatedAt: string;
+  itemCount: number;
+  apiPending?: boolean;
+}
+
 /** Typed client error codes (never throws — always returned as { ok: false, code }) */
 export type MetaErrorCode =
   | 'ERR_AUTH_REQUIRED'

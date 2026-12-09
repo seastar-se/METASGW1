@@ -48,6 +48,9 @@ import type {
   MetaReportJsonResponse,
   MetaReportResultData,
   MetaReportSection,
+  MetaSpatialLayoutDocument,
+  MetaSpatialLayoutItemDto,
+  MetaSpatialLayoutSaveResult,
   ModuleStatusSummary,
 } from './hubTypes';
 
@@ -916,6 +919,283 @@ export async function fetchMetaProjectOverview(
     },
     options,
   );
+}
+
+const SAFE_SPACE_ID_RE = /^[A-Za-z0-9._:-]{1,80}$/;
+
+function isValidSpaceId(spaceId: string): boolean {
+  return typeof spaceId === 'string' && SAFE_SPACE_ID_RE.test(spaceId) && !FORBIDDEN_MAP_KEYS.has(spaceId);
+}
+
+function normalizeSpatialLayoutItem(raw: unknown, fallbackSpaceId: string): MetaSpatialLayoutItemDto | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const instanceId = asString(r.instanceId);
+  const assetId = asString(r.assetId);
+  if (!instanceId || !assetId) return null;
+  if (
+    typeof r.x !== 'number' || !Number.isFinite(r.x) ||
+    typeof r.y !== 'number' || !Number.isFinite(r.y) ||
+    typeof r.z !== 'number' || !Number.isFinite(r.z)
+  ) {
+    return null;
+  }
+  const yawDeg = typeof r.yawDeg === 'number' && Number.isFinite(r.yawDeg) ? r.yawDeg : 0;
+  const customLabel = asNullableString(r.customLabel) ?? undefined;
+  const spaceId = isValidSpaceId(asString(r.spaceId)) ? asString(r.spaceId) : fallbackSpaceId;
+
+  let linkedItem: MetaSpatialLayoutItemDto['linkedItem'] = null;
+  if (r.linkedItem && typeof r.linkedItem === 'object' && !Array.isArray(r.linkedItem)) {
+    const li = r.linkedItem as Record<string, unknown>;
+    const code = asString(li.code);
+    const title = asString(li.title);
+    if (code && title) {
+      linkedItem = {
+        moduleId: asString(li.moduleId, 'sedms'),
+        category: asString(li.category, 'drawing'),
+        code,
+        title,
+        deepLinkUrl: sanitizeServerUrl(li.deepLinkUrl),
+      };
+    }
+  }
+
+  return {
+    instanceId,
+    assetId,
+    spaceId,
+    x: r.x,
+    y: r.y,
+    z: r.z,
+    yawDeg,
+    ...(customLabel ? { customLabel } : {}),
+    ...(linkedItem ? { linkedItem } : {}),
+  };
+}
+
+/**
+ * 8) GET /api/meta/layouts?project=<id>&space=<spaceId>
+ * Loads the server-persisted 3D spatial modeling layout for a project + workspace via SGW cookie auth.
+ * When the SGW backend does not yet expose this endpoint (HTTP 404/501), returns `{ ok: true, data: { ..., apiPending: true } }`
+ * so the UI can honestly surface local-persistence fallback without pretending server sync succeeded.
+ */
+export async function fetchMetaSpatialLayout(
+  params: { project: string; spaceId: string },
+  options?: MetaClientOptions,
+): Promise<MetaClientResult<MetaSpatialLayoutDocument>> {
+  if (!isValidProjectId(params.project)) {
+    return invalidProjectError(params.project);
+  }
+  if (!isValidSpaceId(params.spaceId)) {
+    return {
+      ok: false,
+      code: 'ERR_INVALID_PROJECT_ID',
+      httpStatus: 400,
+      message: '올바르지 않은 모델링 공간 식별자입니다.',
+    };
+  }
+  const env = resolveEnv(options);
+  if (options?.signal?.aborted) {
+    return abortedError('aborted', options.timeoutMs ?? META_REQUEST_TIMEOUT_MS);
+  }
+  if (env === 'preview') {
+    const fixtures = await loadPreviewHubFixtures();
+    return {
+      ok: true,
+      data: fixtures.getPreviewSpatialLayout(params.project, params.spaceId, options?.nowMs),
+      runtimeEnv: 'preview',
+    };
+  }
+
+  const qs = new URLSearchParams({ project: params.project, space: params.spaceId });
+  const res = await fetchMetaJson<MetaSpatialLayoutDocument>(
+    `/api/meta/layouts?${qs.toString()}`,
+    (raw) => {
+      if (!Array.isArray(raw.items)) return null;
+      const items: MetaSpatialLayoutItemDto[] = [];
+      for (const entry of raw.items) {
+        const normalized = normalizeSpatialLayoutItem(entry, params.spaceId);
+        if (normalized) items.push(normalized);
+      }
+      return {
+        version: typeof raw.version === 'number' && Number.isFinite(raw.version) ? raw.version : 1,
+        projectId: asString(raw.projectId, params.project),
+        spaceId: asString(raw.spaceId, params.spaceId),
+        bayWidthM: asNullableNumber(raw.bayWidthM) ?? undefined,
+        bayDepthM: asNullableNumber(raw.bayDepthM) ?? undefined,
+        bayHeightM: asNullableNumber(raw.bayHeightM) ?? undefined,
+        updatedAt: asNullableString(raw.updatedAt),
+        items,
+      };
+    },
+    options,
+  );
+
+  if (!res.ok && (res.httpStatus === 404 || res.httpStatus === 501)) {
+    return {
+      ok: true,
+      data: {
+        version: 1,
+        projectId: params.project,
+        spaceId: params.spaceId,
+        updatedAt: null,
+        items: [],
+        apiPending: true,
+      },
+      runtimeEnv: 'sgw',
+    };
+  }
+
+  return res;
+}
+
+/**
+ * 9) PUT /api/meta/layouts?project=<id>&space=<spaceId>
+ * Persists a 3D spatial layout directly to SGW via same-origin session cookie.
+ * Never transmits client-claimed user/role fields.
+ */
+export async function saveMetaSpatialLayout(
+  params: {
+    project: string;
+    spaceId: string;
+    items: readonly MetaSpatialLayoutItemDto[];
+    bayDims?: { widthM: number; depthM: number; heightM: number };
+  },
+  options?: MetaClientOptions,
+): Promise<MetaClientResult<MetaSpatialLayoutSaveResult>> {
+  if (!isValidProjectId(params.project)) {
+    return invalidProjectError(params.project);
+  }
+  if (!isValidSpaceId(params.spaceId)) {
+    return {
+      ok: false,
+      code: 'ERR_INVALID_PROJECT_ID',
+      httpStatus: 400,
+      message: '올바르지 않은 모델링 공간 식별자입니다.',
+    };
+  }
+  const env = resolveEnv(options);
+  const nowIso = new Date(options?.nowMs ?? Date.now()).toISOString();
+  if (options?.signal?.aborted) {
+    return abortedError('aborted', options.timeoutMs ?? META_REQUEST_TIMEOUT_MS);
+  }
+  if (env === 'preview') {
+    return {
+      ok: true,
+      data: {
+        saved: true,
+        projectId: params.project,
+        spaceId: params.spaceId,
+        updatedAt: nowIso,
+        itemCount: params.items.length,
+      },
+      runtimeEnv: 'preview',
+    };
+  }
+
+  const timeoutMs =
+    typeof options?.timeoutMs === 'number' && options.timeoutMs > 0
+      ? options.timeoutMs
+      : META_REQUEST_TIMEOUT_MS;
+  const controller = new AbortController();
+  let timedOut = false;
+  let externalAborted = false;
+  const onExternalAbort = () => {
+    externalAborted = true;
+    controller.abort();
+  };
+  options?.signal?.addEventListener('abort', onExternalAbort, { once: true });
+  const timerId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const qs = new URLSearchParams({ project: params.project, space: params.spaceId });
+  const bodyPayload = {
+    version: 1,
+    projectId: params.project,
+    spaceId: params.spaceId,
+    ...(params.bayDims
+      ? {
+          bayWidthM: params.bayDims.widthM,
+          bayDepthM: params.bayDims.depthM,
+          bayHeightM: params.bayDims.heightM,
+        }
+      : {}),
+    items: params.items,
+  };
+
+  try {
+    const fetchFn = getFetch(options);
+    const response = await fetchFn(`/api/meta/layouts?${qs.toString()}`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(bodyPayload),
+      signal: controller.signal,
+    });
+
+    if (response.status === 404 || response.status === 501) {
+      return {
+        ok: true,
+        data: {
+          saved: false,
+          projectId: params.project,
+          spaceId: params.spaceId,
+          updatedAt: nowIso,
+          itemCount: params.items.length,
+          apiPending: true,
+        },
+        runtimeEnv: 'sgw',
+      };
+    }
+
+    if (!response.ok) {
+      const errPayload = await readErrorPayload(response);
+      return mapHttpAndBodyToMetaError(response.status, errPayload.code, errPayload.message);
+    }
+
+    let updatedAt = nowIso;
+    if (isJsonContentType(response)) {
+      try {
+        const parsed = (await response.json()) as Record<string, unknown> | null;
+        if (parsed && typeof parsed.updatedAt === 'string' && parsed.updatedAt.trim()) {
+          updatedAt = parsed.updatedAt.trim();
+        }
+      } catch {
+        // Accept 200/204 empty body as saved
+      }
+    }
+
+    return {
+      ok: true,
+      data: {
+        saved: true,
+        projectId: params.project,
+        spaceId: params.spaceId,
+        updatedAt,
+        itemCount: params.items.length,
+      },
+      runtimeEnv: 'sgw',
+    };
+  } catch (err) {
+    if (timedOut) return abortedError('timeout', timeoutMs);
+    if (externalAborted || (err instanceof Error && err.name === 'AbortError')) {
+      return abortedError('aborted', timeoutMs);
+    }
+    return {
+      ok: false,
+      code: 'ERR_NETWORK',
+      message: 'SGW 공간 배치 저장 중 네트워크 오류가 발생했습니다.',
+    };
+  } finally {
+    clearTimeout(timerId);
+    options?.signal?.removeEventListener('abort', onExternalAbort);
+  }
 }
 
 // ============================================================================

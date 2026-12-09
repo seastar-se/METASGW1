@@ -5,6 +5,7 @@
  * so adding new backend systems never requires changing UI component logic.
  */
 
+import { reconcileSgwChipPresenceSummary } from '../colleaguePresenceSelector';
 import { isSafeNavigationUrl } from '../deepLink';
 import {
   getMetaModuleStatusLabel,
@@ -114,6 +115,15 @@ function toChipItem(
   };
 }
 
+export interface MergeHubModuleChipsOptions {
+  /**
+   * Canonical online colleague count computed by `selectOnlineColleagueCount`.
+   * When provided and the SGW backend summary/KPI reports a different count,
+   * the `'sgw'` chip switches to this app-list count and appends `앱 접속 기준`.
+   */
+  appOnlineColleagueCount?: number;
+}
+
 /**
  * Merges `/api/meta/registry` and `/api/meta/hub/summary` into ordered HUD status chips.
  * - Preserves registry order and overlays per-project summary status/summaryText/kpi/entryUrl.
@@ -123,6 +133,7 @@ function toChipItem(
 export function mergeHubModuleChips(
   registry: MetaRegistryResponse | null,
   summary: MetaHubSummaryResponse | null,
+  options?: MergeHubModuleChipsOptions,
 ): HubModuleChipItem[] {
   const summaryById = new Map<string, ModuleStatusSummary>();
   if (summary?.modules) {
@@ -130,6 +141,27 @@ export function mergeHubModuleChips(
       summaryById.set(mod.moduleId, mod);
     }
   }
+
+  const appOnlineCount = options?.appOnlineColleagueCount;
+
+  const buildChip = (
+    moduleId: MetaModuleId,
+    name: string,
+    status: MetaModuleStatus,
+    summaryText: string,
+    entryUrlRaw: string | null,
+    kpi: MetaKpiMap,
+    updatedAt: string | null,
+  ): HubModuleChipItem => {
+    let resolvedSummary = summaryText;
+    let resolvedKpi = kpi;
+    if (moduleId === 'sgw' && typeof appOnlineCount === 'number' && Number.isFinite(appOnlineCount)) {
+      const reconciled = reconcileSgwChipPresenceSummary(summaryText, kpi, appOnlineCount);
+      resolvedSummary = reconciled.summaryText;
+      resolvedKpi = reconciled.kpi;
+    }
+    return toChipItem(moduleId, name, status, resolvedSummary, entryUrlRaw, resolvedKpi, updatedAt);
+  };
 
   const chips: HubModuleChipItem[] = [];
   const seen = new Set<string>();
@@ -140,7 +172,7 @@ export function mergeHubModuleChips(
       const sumMod = summaryById.get(regMod.moduleId);
       if (sumMod) {
         chips.push(
-          toChipItem(
+          buildChip(
             regMod.moduleId,
             regMod.name || regMod.moduleId,
             sumMod.status,
@@ -152,7 +184,7 @@ export function mergeHubModuleChips(
         );
       } else {
         chips.push(
-          toChipItem(
+          buildChip(
             regMod.moduleId,
             regMod.name || regMod.moduleId,
             regMod.status,
@@ -171,7 +203,7 @@ export function mergeHubModuleChips(
       if (seen.has(sumMod.moduleId)) continue;
       seen.add(sumMod.moduleId);
       chips.push(
-        toChipItem(
+        buildChip(
           sumMod.moduleId,
           sumMod.moduleId,
           sumMod.status,

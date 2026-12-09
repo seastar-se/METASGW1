@@ -31,6 +31,7 @@ import {
   type MetaRegistryModule,
   type MetaRegistryResponse,
   type MetaReportJsonResponse,
+  type MetaSpatialLayoutDocument,
   type ModuleStatusSummary,
 } from './hubTypes';
 
@@ -818,4 +819,19 @@ export function getPreviewProjectOverview(
     recent: [],
   };
 }
+
+export function getPreviewSpatialLayout(
+  projectId: string,
+  spaceId: string,
+  nowMs = Date.now(),
+): MetaSpatialLayoutDocument {
+  return {
+    version: 1,
+    projectId,
+    spaceId,
+    updatedAt: new Date(nowMs).toISOString(),
+    items: [],
+  };
+}
+
 
