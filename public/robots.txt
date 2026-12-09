@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# 메타SGW (https://sgw.seastar.work) — SGW 구성원용 정적 화면
+# 데모/미리보기 화면에는 실제 구성원 정보가 표시되지 않습니다.

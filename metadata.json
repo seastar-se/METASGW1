@@ -1,0 +1,6 @@
+{
+  "name": "메타SGW",
+  "description": "SGW 세션과 SEDMS 프로젝트를 연결하는 3D 항구 입구 및 2D 접근성 상황판",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

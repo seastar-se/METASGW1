@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>개인정보 처리방침 — 메타SGW</title>
+    <meta name="description" content="메타SGW(MetaSGW) 개인정보 처리방침" />
+    <meta name="robots" content="index,follow" />
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 32px 20px 64px;
+        background: #020617;
+        color: #e2e8f0;
+        font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+        line-height: 1.75;
+        word-break: keep-all;
+      }
+      main { max-width: 760px; margin: 0 auto; }
+      a { color: #7dd3fc; }
+      h1 { font-size: 1.6rem; line-height: 1.35; margin: 0 0 8px; color: #f8fafc; }
+      h2 { font-size: 1.05rem; margin: 34px 0 10px; color: #f8fafc; border-bottom: 1px solid #1e293b; padding-bottom: 6px; }
+      p, li { font-size: 0.95rem; }
+      ul { padding-left: 20px; }
+      .meta { color: #94a3b8; font-size: 0.85rem; }
+      .notice {
+        margin: 20px 0 0; padding: 14px 16px; border-radius: 12px;
+        border: 1px solid #1e3a5f; background: #0b1220; font-size: 0.9rem;
+      }
+      footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #1e293b; font-size: 0.85rem; color: #94a3b8; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>메타SGW 개인정보 처리방침</h1>
+      <p class="meta">시행일: 2026년 11월 29일 · 버전 1.0</p>
+
+      <p class="notice">
+        메타SGW(MetaSGW)는 SGW 그룹웨어에 로그인한 구성원이 자신의 SEDMS 프로젝트를 3D 항구 화면과 2D 목록으로 확인하기 위한
+        <strong>사내 구성원용 정적 웹 화면</strong>입니다. 자체 서버·자체 회원가입·자체 데이터베이스를 두지 않으며,
+        업무 데이터는 모두 SGW와 같은 오리진의 API에서 로그인 세션 범위 안에서만 조회합니다.
+      </p>
+
+      <h2>1. 처리하는 정보</h2>
+      <ul>
+        <li><strong>SGW 로그인 세션 정보</strong>: 같은 오리진 쿠키 세션으로 확인되는 사번 식별자(sub), 이름, 부서, 역할, 협력사 여부. 화면 표시와 권한 확인에만 사용합니다.</li>
+        <li><strong>접속 상태 정보</strong>: 화면을 열어 둔 동안 보내는 접속 하트비트와, 같은 오리진에서 받아오는 동료 접속 상태(접속 중·자리 비움·연차). 하트비트 본문에는 어떤 신원 정보도 담지 않습니다.</li>
+        <li><strong>업무 데이터</strong>: SGW·SEDMS·SEcMS(SWCMS)·360°(s360)의 프로젝트·도면·케이블·검색·리포트 조회 결과. 해당 시스템이 로그인한 구성원에게 허용한 범위만 표시합니다.</li>
+        <li><strong>기기 저장값</strong>: 선박 표시 설정(사용자 지정 이름, 방향)만 브라우저 저장소(localStorage)에 저장합니다. 비밀번호·토큰·세션 값은 저장하지 않습니다.</li>
+      </ul>
+
+      <h2>2. 이용 목적</h2>
+      <p>본인 확인, 참여 프로젝트·도면·케이블·동료 접속 상태 표시, 통합 리포트 생성 등 서비스 화면 제공 목적에만 사용하며, 그 밖의 목적으로 이용하지 않습니다.</p>
+
+      <h2>3. 보관과 파기</h2>
+      <p>메타SGW는 위 정보를 자체 서버에 저장하지 않습니다. 화면을 닫으면 접속 상태는 더 이상 갱신되지 않고, 브라우저 저장소의 표시 설정은 브라우저 저장 데이터를 지우면 함께 삭제됩니다. SGW·SEDMS 등 원천 시스템의 보관 기간은 각 시스템의 방침을 따릅니다.</p>
+
+      <h2>4. 제3자 제공·위탁</h2>
+      <p>제3자에게 제공하거나 처리를 위탁하지 않습니다. 광고·분석·추적 스크립트를 넣지 않으며, 외부 CDN이나 원격 폰트·원격 3D 모델을 불러오지 않습니다. 광고 식별자도 사용하지 않습니다.</p>
+
+      <h2>5. 이용자의 권리</h2>
+      <p>화면에 표시되는 정보는 SGW 세션 권한을 그대로 따릅니다. 표시 정보의 정정·삭제가 필요하면 아래 문의처로 요청할 수 있고, 원천 시스템(SGW·SEDMS 등)의 관리자 절차를 통해 처리됩니다.</p>
+
+      <h2>6. 안전성 확보 조치</h2>
+      <ul>
+        <li>모든 요청은 같은 오리진 쿠키 인증만 사용하며, 브라우저에 별도 인증 토큰을 두지 않습니다.</li>
+        <li>서버가 내려준 이동 주소만 사용하고, 주소를 화면에서 임의로 조립하지 않습니다(안전한 주소 검사 후 이동).</li>
+        <li>개인정보가 담긴 값을 브라우저 저장소에 남기지 않습니다.</li>
+      </ul>
+
+      <h2>7. 미리보기(데모) 화면</h2>
+      <p>SGW와 연결되지 않은 주소에서 열면 가명 예시 데이터로 동작하며, 화면 상단에 “데모 — 가명 데이터 · 실제 사용은 SGW 에서 카카오 로그인” 안내가 항상 표시됩니다. 이때 실제 구성원 정보는 조회하지 않습니다.</p>
+
+      <h2>8. 문의처</h2>
+      <p>운영: 코드비욘드(CODE BEYOND) · 이메일: <a href="mailto:designssir@gmail.com">designssir@gmail.com</a></p>
+
+      <h2>9. 방침의 변경</h2>
+      <p>이 방침을 바꿀 때는 이 페이지에 변경 내용과 시행일을 게시합니다.</p>
+
+      <footer>
+        <a href="/">메타SGW로 돌아가기</a> · <a href="/terms/">이용약관</a>
+      </footer>
+    </main>
+  </body>
+</html>
